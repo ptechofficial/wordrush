@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>WordRush — Typing Adventure</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg-top:    #2e1146;
+    --bg-bottom: #ff7a45;
+    --ink:       #fff8f0;
+    --cyan:      #c9a9ff;
+    --magenta:   #ff3d81;
+    --yellow:    #ffb347;
+    --green:     #c6ff5c;
+    --red:       #ff2d55;
+    --purple:    #7b2ff7;
+    --panel:     #4a1866;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg-top);
+    color: var(--ink);
+    font-family: 'Poppins', system-ui, sans-serif;
+    overflow: hidden;
+  }
+
+  #app {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(160deg, var(--bg-top) 0%, #5c1f6b 45%, var(--bg-bottom) 100%);
+  }
+
+  /* The play field wrapper keeps a crisp fixed logical resolution, scaled to fit. */
+  #stage {
+    position: relative;
+    width: min(96vw, 900px);
+    height: min(92vh, 640px);
+    background: var(--panel);
+    border-radius: 28px;
+    overflow: hidden;
+    box-shadow: 0 20px 0 rgba(0,0,0,0.18), 0 24px 50px rgba(0,0,0,0.35);
+  }
+
+  canvas#game {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* ---- Mascot ---- */
+  #mascot {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    width: 110px;
+    height: 120px;
+    z-index: 9;
+    pointer-events: none;
+    animation: mascotIdle 2.4s ease-in-out infinite;
+  }
+  #mascot svg { width: 100%; height: 100%; display: block; }
+  #mascot #mArmL, #mascot #mArmR {
+    transform-box: fill-box;
+    transform-origin: top center;
+    transition: transform .2s ease-out;
+  }
+  #mascot.cheer #mArmL { transform: translateY(-16px) rotate(-24deg); }
+  #mascot.cheer #mArmR { transform: translateY(-16px) rotate(24deg); }
+
+  .face { display: none; }
+  #mascot.idle     .face-idle,
+  #mascot.happy    .face-happy,
+  #mascot.oops     .face-oops,
+  #mascot.sad      .face-sad,
+  #mascot.cheer    .face-cheer,
+  #mascot.defeated .face-defeated { display: block; }
+
+  .sparkles { display: none; opacity: 0; }
+  #mascot.cheer .sparkles { display: block; animation: sparklePop 0.9s ease-out; }
+
+  @keyframes mascotIdle {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50%      { transform: translateY(-6px) rotate(-2deg); }
+  }
+  #mascot.happy    { animation: mascotHappy 0.45s ease-out 1; }
+  #mascot.oops     { animation: mascotOops 0.4s ease-in-out 1; }
+  #mascot.cheer    { animation: mascotCheer 0.9s ease-out 1; }
+  #mascot.sad      { animation: mascotSad 0.7s ease-out 1 forwards; }
+  #mascot.defeated { animation: mascotDefeated 0.6s ease-out 1 forwards; }
+
+  @keyframes mascotHappy {
+    0%   { transform: scale(1); }
+    30%  { transform: scale(1.16, 0.86) translateY(-4px); }
+    60%  { transform: scale(0.95, 1.06); }
+    100% { transform: scale(1); }
+  }
+  @keyframes mascotOops {
+    0%, 100% { transform: translateX(0) rotate(0); }
+    20% { transform: translateX(-6px) rotate(-6deg); }
+    40% { transform: translateX(6px) rotate(6deg); }
+    60% { transform: translateX(-4px) rotate(-4deg); }
+    80% { transform: translateX(4px) rotate(4deg); }
+  }
+  @keyframes mascotCheer {
+    0%, 100% { transform: translateY(0); }
+    30% { transform: translateY(-22px) scale(1.08); }
+    55% { transform: translateY(-4px); }
+    75% { transform: translateY(-14px); }
+  }
+  @keyframes mascotSad {
+    0%   { transform: translateY(0) rotate(0); }
+    100% { transform: translateY(6px) rotate(-4deg); }
+  }
+  @keyframes mascotDefeated {
+    0%   { transform: translateY(0) rotate(0); }
+    100% { transform: translateY(10px) rotate(-16deg); }
+  }
+  @keyframes sparklePop {
+    0%   { opacity: 0; transform: scale(0.4); }
+    40%  { opacity: 1; transform: scale(1.2); }
+    100% { opacity: 0; transform: scale(1); }
+  }
+
+  /* ---- HUD ---- */
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    z-index: 7;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    padding: 14px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+    pointer-events: none;
+  }
+  .hud-group { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  .stat b { color: var(--cyan); font-weight: 700; }
+  .stat .v { color: var(--yellow); font-weight: 700; }
+  #lives { color: var(--red); letter-spacing: 2px; font-size: 15px; }
+  #combo { color: var(--magenta); font-weight: 700; }
+
+  #muteBtn {
+    pointer-events: auto;
+    cursor: pointer;
+    background: var(--green);
+    color: #1c3d00;
+    border: none;
+    border-radius: 12px;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 12px;
+    padding: 8px 12px;
+    box-shadow: 0 4px 0 rgba(0,0,0,0.18);
+    transition: transform .05s;
+  }
+  #muteBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,0.18); }
+
+  /* ---- Overlay screens (start / gameover) ---- */
+  .screen {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    background: linear-gradient(160deg, rgba(46,17,70,0.94) 0%, rgba(123,47,247,0.90) 45%, rgba(255,122,69,0.92) 100%);
+    gap: 18px;
+  }
+  .screen.hidden { display: none; }
+
+  .title {
+    font-family: 'Baloo 2', sans-serif;
+    font-weight: 800;
+    font-size: 52px;
+    line-height: 1.05;
+    color: var(--ink);
+    text-shadow: 0 6px 0 rgba(0,0,0,0.18);
+    animation: bob 1.6s ease-in-out infinite;
+  }
+  @keyframes bob { 0%,100%{ transform: translateY(0);} 50%{ transform: translateY(-8px);} }
+
+  .subtitle { font-family: 'Baloo 2', sans-serif; font-weight: 700; font-size: 15px; color: var(--yellow); letter-spacing: 1px; }
+  .howto {
+    font-size: 13px;
+    color: var(--ink);
+    line-height: 1.9;
+    max-width: 560px;
+    opacity: 0.92;
+  }
+  .howto span { color: var(--green); font-weight: 700; }
+
+  .diff-label { font-family: 'Baloo 2', sans-serif; font-weight: 700; font-size: 13px; color: var(--cyan); letter-spacing: 1px; }
+  .diff-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .btn {
+    cursor: pointer;
+    font-family: 'Baloo 2', sans-serif;
+    font-weight: 700;
+    font-size: 15px;
+    color: #fff;
+    background: var(--purple);
+    border: none;
+    border-radius: 18px;
+    padding: 16px 22px;
+    box-shadow: 0 6px 0 rgba(0,0,0,0.22);
+    transition: transform .05s, box-shadow .05s;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,0.22); }
+  .btn.easy   { background: var(--green); color: #1c3d00; }
+  .btn.medium { background: var(--yellow); color: #4a2600; }
+  .btn.hard   { background: var(--red); color: #fff; }
+  .btn.big    { font-size: 18px; padding: 18px 30px; background: var(--magenta); }
+
+  .gover-title { font-family: 'Baloo 2', sans-serif; font-weight: 800; font-size: 40px; color: var(--red); text-shadow: 0 5px 0 rgba(0,0,0,0.18); }
+  .results { font-size: 15px; line-height: 2.1; color: var(--ink); font-weight: 600; }
+  .results .v { color: var(--yellow); font-weight: 800; }
+  .newhigh { color: var(--green); font-size: 15px; font-weight: 800; animation: blink 0.6s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+  .hs { font-size: 13px; color: var(--cyan); font-weight: 700; }
+
+  .home-link {
+    font-family: 'Baloo 2', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 1px;
+    color: var(--ink);
+    text-decoration: none;
+    background: rgba(255,255,255,0.12);
+    padding: 8px 16px;
+    border-radius: 12px;
+    transition: transform .05s, background .15s;
+  }
+  .home-link:hover { background: rgba(255,255,255,0.22); transform: translateY(-2px); }
+  .home-link:active { transform: translateY(1px); }
+
+  .foot { position: absolute; bottom: 10px; font-size: 11px; color: rgba(255,248,240,0.55); }
+</style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage">
+      <canvas id="game" width="900" height="640"></canvas>
+
+      <!-- Mascot: reactive typing buddy -->
+      <div id="mascot" class="idle" aria-hidden="true">
+        <svg viewBox="0 0 140 150" xmlns="http://www.w3.org/2000/svg">
+          <!-- keyboard the buddy sits at -->
+          <rect x="10" y="118" width="120" height="24" rx="8" fill="#2c0f45"/>
+          <rect x="18" y="124" width="10" height="8" rx="2" fill="#ff3d81"/>
+          <rect x="34" y="124" width="10" height="8" rx="2" fill="#ffb347"/>
+          <rect x="50" y="124" width="10" height="8" rx="2" fill="#c6ff5c"/>
+          <rect x="66" y="124" width="10" height="8" rx="2" fill="#ff3d81"/>
+          <rect x="82" y="124" width="10" height="8" rx="2" fill="#ffb347"/>
+          <rect x="98" y="124" width="10" height="8" rx="2" fill="#c6ff5c"/>
+
+          <!-- sparkles (cheer only) -->
+          <g class="sparkles">
+            <circle cx="18" cy="30" r="4" fill="#c6ff5c"/>
+            <circle cx="122" cy="24" r="3" fill="#ffb347"/>
+            <circle cx="112" cy="52" r="3.5" fill="#fff8f0"/>
+            <circle cx="16" cy="56" r="3" fill="#ff3d81"/>
+          </g>
+
+          <!-- arms -->
+          <rect id="mArmL" x="6" y="88" width="16" height="26" rx="8" fill="#ff7a45"/>
+          <rect id="mArmR" x="118" y="88" width="16" height="26" rx="8" fill="#ff7a45"/>
+
+          <!-- body -->
+          <circle cx="70" cy="76" r="48" fill="#ff3d81"/>
+          <!-- antenna -->
+          <line x1="70" y1="28" x2="70" y2="10" stroke="#7b2ff7" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="70" cy="8" r="7" fill="#c6ff5c"/>
+
+          <!-- faces (only the matching one is shown, via CSS) -->
+          <g class="face face-idle">
+            <ellipse cx="52" cy="72" rx="9" ry="12" fill="#fff8f0"/>
+            <ellipse cx="88" cy="72" rx="9" ry="12" fill="#fff8f0"/>
+            <circle cx="52" cy="75" r="4.5" fill="#2c0f45"/>
+            <circle cx="88" cy="75" r="4.5" fill="#2c0f45"/>
+            <path d="M55 96 Q70 106 85 96" stroke="#2c0f45" stroke-width="4" fill="none" stroke-linecap="round"/>
+          </g>
+
+          <g class="face face-happy">
+            <path d="M43 70 Q52 60 61 70" stroke="#2c0f45" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <path d="M79 70 Q88 60 97 70" stroke="#2c0f45" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <path d="M50 92 Q70 108 90 92" stroke="#2c0f45" stroke-width="5" fill="none" stroke-linecap="round"/>
+          </g>
+
+          <g class="face face-oops">
+            <circle cx="52" cy="74" r="8" fill="#fff8f0"/>
+            <circle cx="88" cy="74" r="8" fill="#fff8f0"/>
+            <circle cx="52" cy="74" r="3.5" fill="#2c0f45"/>
+            <circle cx="88" cy="74" r="3.5" fill="#2c0f45"/>
+            <path d="M56 98 Q70 90 84 98" stroke="#2c0f45" stroke-width="4" fill="none" stroke-linecap="round"/>
+          </g>
+
+          <g class="face face-sad">
+            <ellipse cx="52" cy="74" rx="8" ry="10" fill="#fff8f0"/>
+            <ellipse cx="88" cy="74" rx="8" ry="10" fill="#fff8f0"/>
+            <circle cx="52" cy="78" r="4" fill="#2c0f45"/>
+            <circle cx="88" cy="78" r="4" fill="#2c0f45"/>
+            <path d="M56 100 Q70 90 84 100" stroke="#2c0f45" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <path d="M52 86 L52 96" stroke="#7ec8ff" stroke-width="3" stroke-linecap="round"/>
+          </g>
+
+          <g class="face face-cheer">
+            <path d="M43 70 Q52 58 61 70" stroke="#2c0f45" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <path d="M79 70 Q88 58 97 70" stroke="#2c0f45" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <path d="M46 90 Q70 118 94 90" stroke="#2c0f45" stroke-width="5" fill="none" stroke-linecap="round"/>
+          </g>
+
+          <g class="face face-defeated">
+            <path d="M45 68 L60 80 M60 68 L45 80" stroke="#2c0f45" stroke-width="4" stroke-linecap="round"/>
+            <path d="M80 68 L95 80 M95 68 L80 80" stroke="#2c0f45" stroke-width="4" stroke-linecap="round"/>
+            <path d="M55 100 Q70 94 85 100" stroke="#2c0f45" stroke-width="4" fill="none" stroke-linecap="round"/>
+          </g>
+        </svg>
+      </div>
+
+      <!-- HUD -->
+      <div id="hud">
+        <div class="hud-group">
+          <span class="stat"><b>SCORE</b> <span class="v" id="score">0</span></span>
+          <span class="stat"><b>WPM</b> <span class="v" id="wpm">0</span></span>
+          <span class="stat"><b>ACC</b> <span class="v" id="acc">100%</span></span>
+        </div>
+        <div class="hud-group">
+          <span class="stat"><b>LV</b> <span class="v" id="level">1</span></span>
+          <span id="combo">x1</span>
+          <span id="lives">♥♥♥</span>
+          <button id="muteBtn" title="Mute (M)">♪ ON</button>
+        </div>
+      </div>
+
+      <!-- START SCREEN -->
+      <div class="screen" id="startScreen">
+        <div class="title">WORD<br>RUSH</div>
+        <div class="subtitle">TYPE FAST. HAVE FUN.</div>
+        <div class="howto">
+          Words fall from the sky. <span>TYPE</span> them before they hit the floor.<br>
+          Just start typing — the matching word locks on automatically.<br>
+          Build <span>COMBOS</span> for bonus points. Miss a word, lose a <span>♥</span>.
+        </div>
+        <div class="diff-label">— SELECT DIFFICULTY —</div>
+        <div class="diff-row">
+          <button class="btn easy"   data-diff="easy">EASY</button>
+          <button class="btn medium" data-diff="medium">MEDIUM</button>
+          <button class="btn hard"   data-diff="hard">HARD</button>
+        </div>
+        <div class="hs" id="startHigh">HI-SCORE 0</div>
+        <a class="home-link" href="index.html">⌂ HOME</a>
+        <div class="foot">M = MUTE · ESC = QUIT · CLICK OR TYPE TO ENABLE SOUND</div>
+      </div>
+
+      <!-- GAME OVER SCREEN -->
+      <div class="screen hidden" id="gameoverScreen">
+        <div class="gover-title">GAME OVER</div>
+        <div class="results" id="results"></div>
+        <div class="newhigh hidden" id="newHigh">★ NEW HIGH SCORE! ★</div>
+        <div class="diff-row">
+          <button class="btn big" id="againBtn">PLAY AGAIN</button>
+          <button class="btn" id="menuBtn">MAIN MENU</button>
+        </div>
+        <div class="foot">ENTER = PLAY AGAIN &nbsp;·&nbsp; ESC = MAIN MENU</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+"use strict";
+/* ============================================================
+   WordRush — single-file typing arcade
+   ============================================================ */
+
+/* ---------- Canvas ---------- */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width;   // logical resolution
+const H = canvas.height;
+const FLOOR_Y = H - 40;   // words "die" past this line
+
+/* ---------- Sound: chiptune synthesis via Web Audio ---------- */
+const SoundFX = (() => {
+  let actx = null;
+  let muted = false;
+
+  function ensure() {
+    if (!actx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) actx = new AC();
+    }
+    if (actx && actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+
+  // Play a single tone.
+  function tone(freq, dur, type = 'square', vol = 0.15, when = 0) {
+    if (muted) return;
+    const ac = ensure();
+    if (!ac) return;
+    const t0 = ac.currentTime + when;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain).connect(ac.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  }
+
+  function seq(notes, type = 'square', vol = 0.15) {
+    let t = 0;
+    for (const [freq, dur] of notes) {
+      tone(freq, dur, type, vol, t);
+      t += dur;
+    }
+  }
+
+  return {
+    resume: () => ensure(),
+    setMuted(m) { muted = m; },
+    isMuted() { return muted; },
+    key()      { tone(220 + Math.random() * 40, 0.045, 'square', 0.06); },
+    lock()     { tone(660, 0.05, 'triangle', 0.10); },
+    word()     { seq([[523,0.06],[659,0.06],[784,0.06],[1046,0.10]], 'square', 0.13); },
+    error()    { tone(110, 0.14, 'sawtooth', 0.14); tone(90, 0.14, 'square', 0.10, 0.02); },
+    levelUp()  { seq([[784,0.08],[988,0.08],[1318,0.08],[1046,0.08],[1318,0.14]], 'square', 0.14); },
+    life()     { seq([[330,0.10],[220,0.16]], 'sawtooth', 0.16); },
+    over()     { seq([[440,0.14],[349,0.14],[262,0.14],[196,0.30]], 'triangle', 0.17); },
+    start()    { seq([[523,0.08],[659,0.08],[784,0.12]], 'square', 0.14); },
+  };
+})();
+
+/* ---------- Mascot: reactive typing buddy ---------- */
+const Mascot = (() => {
+  const el = document.getElementById('mascot');
+  let revertTimer = null;
+
+  function setState(name, holdMs) {
+    if (revertTimer) { clearTimeout(revertTimer); revertTimer = null; }
+    if (el) el.className = name;
+    if (holdMs) {
+      revertTimer = setTimeout(() => {
+        if (el) el.className = 'idle';
+        revertTimer = null;
+      }, holdMs);
+    }
+  }
+
+  return {
+    idle()     { setState('idle'); },
+    happy()    { setState('happy', 450); },
+    oops()     { setState('oops', 400); },
+    sad()      { setState('sad', 700); },
+    cheer()    { setState('cheer', 900); },
+    defeated() { setState('defeated'); },
+  };
+})();
+
+/* ---------- Word lists (tiered by length) ---------- */
+const WORDS = {
+  short: ("cat dog sun fun run hat map top pen key box car bus red hop web ink jam owl "
+    + "sky joy fox cup egg zip bug hut mud oak paw rug tan vow yak zap arc bee cod dew").split(' '),
+  mid: ("apple bread cloud dance eagle flame grape happy input joker knock lemon money "
+    + "night ocean piano queen river stone tiger under vivid wagon xenon yacht zebra "
+    + "brave charm dwell frost giant honey ivory jolly lunar mango").split(' '),
+  long: ("adventure butterfly chocolate discovery elephant fantastic guardian hurricane "
+    + "important jubilant keyboard landscape magnitude notorious operation phenomenon "
+    + "quadrant remarkable spectacle triumphant umbrella volunteer waterfall xylophone "
+    + "yesterday zeppelin blueprint champion dangerous").split(' '),
+};
+
+// Difficulty presets.
+const DIFFICULTY = {
+  easy:   { pools: ['short'],            baseSpeed: 26, spawnEvery: 2.4, lives: 5, name: 'EASY' },
+  medium: { pools: ['short','mid'],      baseSpeed: 40, spawnEvery: 1.8, lives: 4, name: 'MEDIUM' },
+  hard:   { pools: ['mid','long'],       baseSpeed: 58, spawnEvery: 1.3, lives: 3, name: 'HARD' },
+};
+
+const WORD_COLORS = ['#ff3d81', '#ffb347', '#c6ff5c', '#7b2ff7', '#c9a9ff'];
+
+/* ---------- Game state ---------- */
+let state = 'start';           // 'start' | 'playing' | 'gameover'
+let diff = DIFFICULTY.easy;
+let words = [];                // active falling words
+let particles = [];
+let stars = [];
+let typed = '';                // current typed buffer
+let activeWord = null;         // word we are matching
+let score = 0, combo = 0, level = 1, lives = 3;
+let clearedThisLevel = 0;
+const LEVEL_TARGET = 8;        // words to clear per level
+let spawnTimer = 0;
+let shake = 0;
+let flash = 0;                 // error flash timer
+let lastTime = 0;
+
+// Stats for WPM / accuracy
+let startTime = 0;
+let correctChars = 0;
+let totalKeys = 0;
+
+let highScore = Number(localStorage.getItem('wordrush_high') || 0);
+
+/* ---------- Starfield background ---------- */
+function initStars() {
+  stars = [];
+  for (let i = 0; i < 70; i++) {
+    stars.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      s: Math.random() < 0.2 ? 3 : (Math.random() < 0.5 ? 2 : 1),
+      v: 6 + Math.random() * 22,
+    });
+  }
+}
+
+/* ---------- Word helpers ---------- */
+function pickWord() {
+  const pools = diff.pools;
+  const pool = pools[Math.floor(Math.random() * pools.length)];
+  const list = WORDS[pool];
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function spawnWord() {
+  const text = pickWord();
+  ctx.font = "700 20px 'Poppins', sans-serif";
+  const w = ctx.measureText(text).width;
+  const x = 20 + Math.random() * (W - w - 40);
+  words.push({
+    text,
+    x,
+    y: -10,
+    w,
+    speed: diff.baseSpeed + level * 6 + Math.random() * 14,
+    color: WORD_COLORS[Math.floor(Math.random() * WORD_COLORS.length)],
+  });
+}
+
+/* ---------- Particles ---------- */
+function burst(x, y, color, n = 22) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 40 + Math.random() * 180;
+    particles.push({
+      x, y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      life: 0.5 + Math.random() * 0.5,
+      max: 1,
+      size: 2 + Math.floor(Math.random() * 3),
+      color,
+    });
+  }
+}
+
+/* ---------- Input ---------- */
+function findActiveWord() {
+  // Prefer the currently locked word if still valid.
+  if (activeWord && words.includes(activeWord) && activeWord.text.startsWith(typed)) {
+    return activeWord;
+  }
+  // Otherwise pick the lowest (most urgent) word starting with the typed buffer.
+  let best = null;
+  for (const wd of words) {
+    if (wd.text.startsWith(typed)) {
+      if (!best || wd.y > best.y) best = wd;
+    }
+  }
+  return best;
+}
+
+function handleChar(ch) {
+  if (state !== 'playing') return;
+  totalKeys++;
+  const attempt = typed + ch;
+
+  // Is there any word matching the new prefix?
+  let match = null;
+  // Keep the current active word if it still fits.
+  if (activeWord && words.includes(activeWord) && activeWord.text.startsWith(attempt)) {
+    match = activeWord;
+  } else {
+    let best = null;
+    for (const wd of words) {
+      if (wd.text.startsWith(attempt)) {
+        if (!best || wd.y > best.y) best = wd;
+      }
+    }
+    match = best;
+  }
+
+  if (match) {
+    typed = attempt;
+    activeWord = match;
+    correctChars++;
+    if (typed === match.text) {
+      completeWord(match);
+    } else {
+      SoundFX.key();
+    }
+  } else {
+    // Wrong key — break combo, flash, buzz.
+    SoundFX.error();
+    Mascot.oops();
+    combo = 0;
+    flash = 0.18;
+    shake = Math.max(shake, 6);
+    typed = '';
+    activeWord = null;
+    updateHUD();
+  }
+}
+
+function completeWord(wd) {
+  const idx = words.indexOf(wd);
+  if (idx >= 0) words.splice(idx, 1);
+  burst(wd.x + wd.w / 2, wd.y, wd.color, 26);
+  SoundFX.word();
+  Mascot.happy();
+  combo++;
+  const mult = 1 + Math.floor(combo / 5);
+  score += wd.text.length * 10 * mult;
+  shake = Math.max(shake, 5);
+  typed = '';
+  activeWord = null;
+
+  clearedThisLevel++;
+  if (clearedThisLevel >= LEVEL_TARGET) {
+    level++;
+    clearedThisLevel = 0;
+    diff.spawnEvery = Math.max(0.55, diff.spawnEvery * 0.9);
+    SoundFX.levelUp();
+    Mascot.cheer();
+    flash = 0; // no error flash; positive event
+  }
+  updateHUD();
+}
+
+function loseLife(wd) {
+  const idx = words.indexOf(wd);
+  if (idx >= 0) words.splice(idx, 1);
+  lives--;
+  combo = 0;
+  shake = Math.max(shake, 12);
+  flash = 0.25;
+  burst(wd.x + wd.w / 2, FLOOR_Y, 'var(--red)', 16);
+  if (wd === activeWord) { activeWord = null; typed = ''; }
+  SoundFX.life();
+  Mascot.sad();
+  updateHUD();
+  if (lives <= 0) endGame();
+}
+
+document.addEventListener('keydown', (e) => {
+  // First interaction enables audio.
+  SoundFX.resume();
+
+  if (e.key === 'm' || e.key === 'M') {
+    if (!(state === 'playing' && e.target && e.target.tagName === 'BUTTON')) {
+      toggleMute();
+      return;
+    }
+  }
+
+  if (state === 'start') {
+    if (e.key === 'Enter') startGame(currentDiffKey());
+    return;
+  }
+  if (state === 'gameover') {
+    if (e.key === 'Enter') startGame(currentDiffKey());
+    if (e.key === 'Escape') goToMenu();
+    return;
+  }
+  if (state !== 'playing') return;
+
+  if (e.key === 'Escape') { endGame(); return; }
+  if (e.key === 'Backspace') {
+    typed = typed.slice(0, -1);
+    if (typed === '') activeWord = null;
+    e.preventDefault();
+    return;
+  }
+  // Only single printable letters.
+  if (e.key.length === 1 && /[a-zA-Z]/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    handleChar(e.key.toLowerCase());
+    e.preventDefault();
+  }
+});
+
+/* ---------- Update ---------- */
+function update(dt) {
+  // stars
+  for (const s of stars) {
+    s.y += s.v * dt;
+    if (s.y > H) { s.y = -2; s.x = Math.random() * W; }
+  }
+
+  if (state === 'playing') {
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnWord();
+      spawnTimer = diff.spawnEvery * (0.7 + Math.random() * 0.6);
+    }
+    for (let i = words.length - 1; i >= 0; i--) {
+      const wd = words[i];
+      wd.y += wd.speed * dt;
+      if (wd.y >= FLOOR_Y) loseLife(wd);
+    }
+  }
+
+  // particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 260 * dt; // gravity
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  if (shake > 0) shake = Math.max(0, shake - dt * 40);
+  if (flash > 0) flash = Math.max(0, flash - dt);
+}
+
+/* ---------- Render ---------- */
+function render() {
+  ctx.clearRect(0, 0, W, H);
+
+  // shake offset
+  let ox = 0, oy = 0;
+  if (shake > 0) {
+    ox = (Math.random() - 0.5) * shake;
+    oy = (Math.random() - 0.5) * shake;
+  }
+  ctx.save();
+  ctx.translate(ox, oy);
+
+  // sunset background gradient
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#2e1146');
+  g.addColorStop(0.55, '#7b2ff7');
+  g.addColorStop(1, '#ff7a45');
+  ctx.fillStyle = g;
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+
+  // stars (warm sparkles)
+  for (const s of stars) {
+    ctx.fillStyle = s.s >= 3 ? '#ffe1a8' : (s.s === 2 ? '#ff9d7a' : '#a85fd6');
+    ctx.fillRect(s.x | 0, s.y | 0, s.s, s.s);
+  }
+
+  // floor danger line
+  ctx.fillStyle = 'rgba(255,45,85,0.55)';
+  ctx.fillRect(0, FLOOR_Y, W, 3);
+  ctx.fillStyle = 'rgba(255,45,85,0.14)';
+  ctx.fillRect(0, FLOOR_Y + 3, W, H - FLOOR_Y);
+
+  // words
+  ctx.font = "700 20px 'Poppins', sans-serif";
+  ctx.textBaseline = 'top';
+  for (const wd of words) {
+    const danger = Math.min(1, Math.max(0, (wd.y - H * 0.55) / (FLOOR_Y - H * 0.55)));
+    const isActive = wd === activeWord;
+    const matchLen = (isActive) ? typed.length : 0;
+
+    // flat rounded highlight behind active word
+    if (isActive) {
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      if (ctx.roundRect) {
+        ctx.beginPath();
+        ctx.roundRect(wd.x - 8, wd.y - 6, wd.w + 16, 32, 10);
+        ctx.fill();
+      } else {
+        ctx.fillRect(wd.x - 8, wd.y - 6, wd.w + 16, 32);
+      }
+    }
+
+    let cx = wd.x;
+    for (let i = 0; i < wd.text.length; i++) {
+      const ch = wd.text[i];
+      const cw = ctx.measureText(ch).width;
+      if (i < matchLen) {
+        ctx.fillStyle = '#c6ff5c';
+      } else if (danger > 0.5) {
+        ctx.fillStyle = '#ff2d55';
+      } else {
+        ctx.fillStyle = wd.color;
+      }
+      ctx.fillText(ch, cx, wd.y);
+      cx += cw;
+    }
+  }
+
+  // particles
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.color === 'var(--red)' ? '#ff2d55' : p.color;
+    ctx.fillRect(p.x | 0, p.y | 0, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+
+  // error flash
+  if (flash > 0) {
+    ctx.fillStyle = `rgba(255,45,85,${flash * 0.8})`;
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+  }
+
+  ctx.restore();
+}
+
+/* ---------- Main loop ---------- */
+function loop(t) {
+  const dt = Math.min(0.05, (t - lastTime) / 1000 || 0);
+  lastTime = t;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- HUD ---------- */
+function computeWPM() {
+  if (!startTime) return 0;
+  const mins = (performance.now() - startTime) / 60000;
+  if (mins <= 0) return 0;
+  return Math.round((correctChars / 5) / mins);
+}
+function computeAcc() {
+  if (totalKeys === 0) return 100;
+  return Math.max(0, Math.round((correctChars / totalKeys) * 100));
+}
+function updateHUD() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('level').textContent = level;
+  document.getElementById('wpm').textContent = computeWPM();
+  document.getElementById('acc').textContent = computeAcc() + '%';
+  const mult = 1 + Math.floor(combo / 5);
+  document.getElementById('combo').textContent = 'x' + mult + (combo > 0 ? ' (' + combo + ')' : '');
+  document.getElementById('lives').textContent = '♥'.repeat(Math.max(0, lives));
+}
+// keep WPM/ACC ticking live even between key events
+setInterval(() => { if (state === 'playing') updateHUD(); }, 500);
+
+/* ---------- Screen flow ---------- */
+let lastDiffKey = 'easy';
+function currentDiffKey() { return lastDiffKey; }
+
+function startGame(diffKey) {
+  lastDiffKey = diffKey;
+  // fresh copy so per-run spawnEvery changes don't mutate the preset permanently
+  const base = DIFFICULTY[diffKey];
+  diff = { ...base };
+  words = [];
+  particles = [];
+  typed = '';
+  activeWord = null;
+  score = 0; combo = 0; level = 1;
+  lives = diff.lives;
+  clearedThisLevel = 0;
+  spawnTimer = 0.4;
+  shake = 0; flash = 0;
+  correctChars = 0; totalKeys = 0;
+  startTime = performance.now();
+  Mascot.idle();
+
+  document.getElementById('startScreen').classList.add('hidden');
+  document.getElementById('gameoverScreen').classList.add('hidden');
+  state = 'playing';
+  SoundFX.resume();
+  SoundFX.start();
+  updateHUD();
+}
+
+function endGame() {
+  state = 'gameover';
+  SoundFX.over();
+  Mascot.defeated();
+  const wpm = computeWPM();
+  const acc = computeAcc();
+  const isHigh = score > highScore;
+  if (isHigh) {
+    highScore = score;
+    localStorage.setItem('wordrush_high', String(highScore));
+  }
+  document.getElementById('results').innerHTML =
+    `SCORE <span class="v">${score}</span><br>` +
+    `WPM <span class="v">${wpm}</span> &nbsp; ACC <span class="v">${acc}%</span><br>` +
+    `LEVEL <span class="v">${level}</span> &nbsp; DIFF <span class="v">${diff.name}</span><br>` +
+    `<span class="hs">HI-SCORE ${highScore}</span>`;
+  document.getElementById('newHigh').classList.toggle('hidden', !isHigh);
+  document.getElementById('gameoverScreen').classList.remove('hidden');
+}
+
+function goToMenu() {
+  state = 'start';
+  words = [];
+  particles = [];
+  typed = '';
+  activeWord = null;
+  Mascot.idle();
+  document.getElementById('gameoverScreen').classList.add('hidden');
+  document.getElementById('startScreen').classList.remove('hidden');
+  document.getElementById('startHigh').textContent = 'HI-SCORE ' + highScore;
+  updateHUD();
+}
+
+/* ---------- Mute ---------- */
+function toggleMute() {
+  const m = !SoundFX.isMuted();
+  SoundFX.setMuted(m);
+  const btn = document.getElementById('muteBtn');
+  btn.textContent = m ? '♪ OFF' : '♪ ON';
+  btn.style.background = m ? '#ff2d55' : '#c6ff5c';
+  btn.style.color = m ? '#fff' : '#1c3d00';
+}
+
+/* ---------- Wire up buttons ---------- */
+document.querySelectorAll('.btn[data-diff]').forEach(b => {
+  b.addEventListener('click', () => { SoundFX.resume(); startGame(b.dataset.diff); });
+});
+document.getElementById('againBtn').addEventListener('click', () => { SoundFX.resume(); startGame(currentDiffKey()); });
+document.getElementById('menuBtn').addEventListener('click', () => { SoundFX.resume(); goToMenu(); });
+document.getElementById('muteBtn').addEventListener('click', (e) => { e.preventDefault(); toggleMute(); });
+
+/* ---------- Boot ---------- */
+document.getElementById('startHigh').textContent = 'HI-SCORE ' + highScore;
+initStars();
+Mascot.idle();
+updateHUD();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
